@@ -15,14 +15,10 @@ use nautilus_persistence::backend::parquet::catalog::ParquetDataCatalog;
 /// sorting a dataset whose ordering is inconsistent.
 pub(crate) fn load_bars(catalog_path: &Path, bar_type: &str) -> Result<Vec<Bar>> {
     let mut catalog = ParquetDataCatalog::new(catalog_path, None, None, None, None);
-    let bars = catalog.query::<Bar>(
-        Some(vec![bar_type.to_owned()]),
-        None,
-        None,
-        None,
-        None,
-        true,
-    )?;
+    let bars = catalog
+        .bars()
+        .identifiers(vec![bar_type.to_owned()])
+        .execute()?;
 
     validate_catalog_bars(&bars, bar_type)?;
 

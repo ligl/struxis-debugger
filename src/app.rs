@@ -300,14 +300,10 @@ impl AppState {
         // Range arguments filter ts_init. Use ts_event explicitly so delayed-init
         // historical bars are included in the exact inclusive display interval.
         let bars = catalog
-            .query::<Bar>(
-                Some(vec![manifest.bar_type.clone()]),
-                None,
-                None,
-                Some(&predicate),
-                None,
-                true,
-            )
+            .bars()
+            .identifiers(vec![manifest.bar_type.clone()])
+            .where_clause(&predicate)
+            .execute()
             .map_err(|error| reference_error(format!("Read Reference market data: {error}")))?;
         let checkpoint = project_reference_checkpoint(checkpoint)?;
         Ok(SnapshotReferenceDto {
