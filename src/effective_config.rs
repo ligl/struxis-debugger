@@ -27,12 +27,11 @@ pub(crate) struct EffectiveStruxisConfig {
 impl EffectiveStruxisConfig {
     /// Resolves optional overrides through Struxis' own implementation defaults.
     pub(crate) fn from_struxis_config(config: &StruxisConfig) -> Self {
-        let (cbars, swings, trends) =
-            capitus_struxis::structure::structure::Structure::resolve_capacities(
-                config.structure_cbars_capacity,
-                config.structure_swings_capacity,
-                config.structure_trends_capacity,
-            );
+        let (cbars, swings, trends) = capitus_struxis::structure::Structure::resolve_capacities(
+            config.structure_cbars_capacity,
+            config.structure_swings_capacity,
+            config.structure_trends_capacity,
+        );
         Self {
             enable_structure: true,
             sbar_capacity: Some(capitus_struxis::sbar::SBarSeries::resolve_capacity(
@@ -91,12 +90,11 @@ mod tests {
     fn defaults_are_resolved_from_struxis_implementation() {
         let config = StruxisConfig::builder().build();
         let effective = EffectiveStruxisConfig::from_struxis_config(&config);
-        let (cbars, swings, trends) =
-            capitus_struxis::structure::structure::Structure::resolve_capacities(
-                config.structure_cbars_capacity,
-                config.structure_swings_capacity,
-                config.structure_trends_capacity,
-            );
+        let (cbars, swings, trends) = capitus_struxis::structure::Structure::resolve_capacities(
+            config.structure_cbars_capacity,
+            config.structure_swings_capacity,
+            config.structure_trends_capacity,
+        );
 
         assert!(effective.enable_structure);
         assert_eq!(effective.structure_cbars_capacity, cbars);

@@ -158,7 +158,7 @@ pub(crate) fn load_origin(catalog_path: &Path, bar_type: &str) -> Result<OriginL
         engine.add_instrument(instrument)?;
 
         let mut struxis_config = StruxisConfig::builder().build();
-        let (cbars, swings, trends) = capitus_struxis::structure::structure::Structure::resolve_capacities(struxis_config.structure_cbars_capacity, struxis_config.structure_swings_capacity, struxis_config.structure_trends_capacity);
+        let (cbars, swings, trends) = capitus_struxis::structure::Structure::resolve_capacities(struxis_config.structure_cbars_capacity, struxis_config.structure_swings_capacity, struxis_config.structure_trends_capacity);
         // The input length adds a minimum only when it is nonzero.
         let input_capacity = std::num::NonZeroUsize::new(origin_bars.len());
         let sbars = capitus_struxis::sbar::SBarSeries::resolve_capacity(struxis_config.sbar_capacity);

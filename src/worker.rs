@@ -766,12 +766,11 @@ impl WorkerSession {
             .map_err(|error| format!("Replay BacktestEngine creation failed: {error}"))?;
 
         let mut struxis_config = StruxisConfig::builder().build();
-        let (cbars, swings, trends) =
-            capitus_struxis::structure::structure::Structure::resolve_capacities(
-                struxis_config.structure_cbars_capacity,
-                struxis_config.structure_swings_capacity,
-                struxis_config.structure_trends_capacity,
-            );
+        let (cbars, swings, trends) = capitus_struxis::structure::Structure::resolve_capacities(
+            struxis_config.structure_cbars_capacity,
+            struxis_config.structure_swings_capacity,
+            struxis_config.structure_trends_capacity,
+        );
         // The input length adds a minimum only when it is nonzero.
         let input_capacity = std::num::NonZeroUsize::new(config.input.bars.len());
         let sbars =

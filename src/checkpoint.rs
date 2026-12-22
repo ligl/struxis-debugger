@@ -12,8 +12,8 @@ use capitus_struxis::{
     StruxisStateView,
     sbar::SBarSeries,
     structure::{
+        Structure,
         leg::Leg,
-        structure::Structure,
         trend::{Trend, TrendSeries},
     },
 };
