@@ -23,7 +23,7 @@ use std::{
 use std::sync::Mutex;
 
 use capitus_strategy::StruxisDemo;
-use capitus_struxis::{NautilusRuntime, Struxis, StruxisConfig, StruxisRegistrant};
+use capitus_struxis::{Struxis, StruxisConfig, StruxisRegistrant};
 use nautilus_backtest::{
     config::{BacktestEngineConfig, SimulatedVenueConfig},
     engine::BacktestEngine,
@@ -774,6 +774,10 @@ impl WorkerSession {
             );
         // The input length adds a minimum only when it is nonzero.
         let input_capacity = std::num::NonZeroUsize::new(config.input.bars.len());
+        let sbars =
+            capitus_struxis::sbar::SBarSeries::resolve_capacity(struxis_config.sbar_capacity);
+        struxis_config.sbar_capacity =
+            Some(input_capacity.map_or(sbars, |minimum| sbars.max(minimum)));
         struxis_config.structure_cbars_capacity =
             Some(input_capacity.map_or(cbars, |minimum| cbars.max(minimum)));
         struxis_config.structure_swings_capacity =
@@ -795,8 +799,7 @@ impl WorkerSession {
             )?;
             engine.add_instrument(&config.instrument)?;
 
-            let runtime = NautilusRuntime::new(engine.kernel().cache.clone());
-            let struxis = Struxis::new(struxis_config, runtime);
+            let struxis = Struxis::new(struxis_config);
             let strategy = StruxisDemo::new(
                 struxis.clone(),
                 StrategyId::from(format!("STRUXIS-DEBUGGER-{}", config.run_id)),
@@ -1302,7 +1305,7 @@ mod tests {
     }
 
     #[test]
-    fn replay_runtime_retains_input_beyond_default_cache_capacity() {
+    fn replay_runtime_retains_input_beyond_default_sbar_capacity() {
         let mut input = LoadedInput::from_test(&fixture_test()).expect("fixture input");
         let first = input.bars[0].clone();
         input.bars = (0..10_001_u64)
@@ -1325,6 +1328,10 @@ mod tests {
             None,
         )
         .expect("initialize long replay");
+        assert_eq!(
+            session.effective_config.sbar_capacity.map(std::num::NonZeroUsize::get),
+            Some(10_001)
+        );
         assert_eq!(
             session.effective_config.structure_cbars_capacity.get(),
             10_001
@@ -1692,6 +1699,7 @@ mod tests {
                 .as_ref()
                 .expect("sink receives effective Struxis config");
             assert!(effective.enable_structure);
+            assert_eq!(effective.sbar_capacity.map(std::num::NonZeroUsize::get), Some(10_000));
             assert_eq!(effective.structure_cbars_capacity.get(), 10000);
             assert_eq!(effective.structure_swings_capacity.get(), 2000);
             assert_eq!(effective.structure_trends_capacity.get(), 666);

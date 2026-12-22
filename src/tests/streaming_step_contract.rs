@@ -2,12 +2,12 @@
 //!
 //! Each fixture Bar has a distinct ts_init. A successful streaming batch must
 //! finish the Nautilus Strategy callback and advance Struxis before run returns.
-//! The Cache-backed SBar view must not expose bars from future batches.
+//! The owned SBar view must not expose bars from future batches.
 
 use std::str::FromStr;
 
 use capitus_strategy::StruxisDemo;
-use capitus_struxis::{NautilusRuntime, Struxis, StruxisConfig, StruxisStateKey, sbar::SBar};
+use capitus_struxis::{Struxis, StruxisConfig, StruxisStateKey};
 use nautilus_backtest::{
     config::{BacktestEngineConfig, SimulatedVenueConfig},
     engine::BacktestEngine,
@@ -53,11 +53,7 @@ fn each_streaming_batch_advances_strategy_and_struxis_by_exactly_one_bar() -> an
     let expected_bars = bars.clone();
     let expected_timestamps: Vec<_> = bars.iter().map(|bar| bar.ts_event).collect();
 
-    let runtime = NautilusRuntime::new(engine.kernel().cache.clone());
-    let struxis = Struxis::new(
-        StruxisConfig::builder().build(),
-        runtime,
-    );
+    let struxis = Struxis::new(StruxisConfig::builder().build());
     let key = StruxisStateKey::from_bar_type(&bar_type).unwrap();
     let strategy = StruxisDemo::new(
         struxis.clone(),
@@ -86,7 +82,7 @@ fn each_streaming_batch_advances_strategy_and_struxis_by_exactly_one_bar() -> an
         assert_eq!(
             state.sbars().len(),
             processed_count,
-            "Step {processed_count} must not expose future Bars through the Cache-backed SBarSeries"
+            "Step {processed_count} must not expose future Bars through the owned SBarSeries"
         );
 
         let visible_bars = state.sbars().last_n(processed_count);
@@ -102,7 +98,7 @@ fn each_streaming_batch_advances_strategy_and_struxis_by_exactly_one_bar() -> an
         {
             assert_eq!(
                 actual.id(),
-                expected.id(),
+                capitus_struxis::sbar::SBarId::new(expected.ts_event),
                 "Step {processed_count}, bar {bar_index}: SBarId"
             );
             assert_eq!(

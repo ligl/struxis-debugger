@@ -730,6 +730,7 @@ mod tests {
     fn config() -> EffectiveStruxisConfig {
         EffectiveStruxisConfig {
             enable_structure: true,
+            sbar_capacity: std::num::NonZeroUsize::new(10000),
             structure_cbars_capacity: std::num::NonZeroUsize::new(10000).unwrap(),
             structure_swings_capacity: std::num::NonZeroUsize::new(2000).unwrap(),
             structure_trends_capacity: std::num::NonZeroUsize::new(666).unwrap(),

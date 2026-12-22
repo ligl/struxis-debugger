@@ -10,7 +10,7 @@ use crate::{diagnostics::Diagnostic, run::RunState};
 
 use capitus_struxis::{
     StruxisStateView,
-    sbar::{SBar, SBarSeries},
+    sbar::SBarSeries,
     structure::{
         structure::Structure,
         leg::Leg,
@@ -768,6 +768,20 @@ mod trend_checkpoint_tests {
 
 #[cfg(test)]
 pub(crate) mod keyzone_projection_tests {
+    fn standard_sbar(bar: &nautilus_model::data::Bar) -> capitus_struxis::sbar::SBar {
+        capitus_struxis::sbar::SBar {
+            bar_type: bar.bar_type,
+            open: bar.open,
+            high: bar.high,
+            low: bar.low,
+            close: bar.close,
+            volume: bar.volume,
+            open_interest: None,
+            ts_event: bar.ts_event,
+            ts_init: bar.ts_init,
+        }
+    }
+
     use super::*;
     use capitus_struxis::{
         Timeframe,
@@ -834,23 +848,18 @@ pub(crate) mod keyzone_projection_tests {
 
     pub(crate) fn observation_projection() -> KeyZoneCheckpoint {
         use capitus_struxis::{
-            NautilusRuntime, Struxis, StruxisConfig, StruxisRegistrant, StruxisStateKey, keyzone::*,
+            Struxis, StruxisConfig, StruxisRegistrant, StruxisStateKey, keyzone::*,
         };
-        use nautilus_common::cache::Cache;
         use nautilus_model::{
             data::{Bar, BarType},
             identifiers::StrategyId,
             types::Quantity,
         };
-        use std::{cell::RefCell, rc::Rc, str::FromStr};
+        use std::str::FromStr;
         let instrument = InstrumentId::from("AUD/USD.SIM");
         let bt = BarType::from_str("AUD/USD.SIM-5-MINUTE-LAST-EXTERNAL").unwrap();
         let key = StruxisStateKey::from_bar_type(&bt).unwrap();
-        let cache = Rc::new(RefCell::new(Cache::default()));
-        let binding = Struxis::new(
-            StruxisConfig::builder().build(),
-            NautilusRuntime::new(Rc::clone(&cache)),
-        );
+        let binding = Struxis::new(StruxisConfig::builder().build());
         binding.register(
             key,
             StruxisRegistrant::Strategy(StrategyId::from("PROJECTION-TEST")),
@@ -878,8 +887,8 @@ pub(crate) mod keyzone_projection_tests {
                 time.into(),
                 time.into(),
             );
-            cache.borrow_mut().add_bar(bar).unwrap();
-            binding.process(&bar);
+
+            binding.process(standard_sbar(&bar));
             if time == 100 {
                 let state = binding.state(key).unwrap();
                 let history = BarHistoryView::new(state.sbars(), 100_u64.into(), None).unwrap();
@@ -905,7 +914,9 @@ pub(crate) mod keyzone_projection_tests {
                     )
                     .unwrap();
             } else {
-                registry.advance(key, &bar, 1000_u64.into()).unwrap();
+                registry
+                    .advance(key, &standard_sbar(&bar), 1000_u64.into())
+                    .unwrap();
             }
         }
         let task = registry.observations().next().unwrap().id();
@@ -948,28 +959,23 @@ pub(crate) mod keyzone_projection_tests {
     #[test]
     fn source_invalidated_projection_preserves_wire_names_and_state() {
         use capitus_struxis::{
-            NautilusRuntime, Struxis, StruxisConfig, StruxisRegistrant, StruxisStateKey,
+            Struxis, StruxisConfig, StruxisRegistrant, StruxisStateKey,
             keyzone::{
                 BarHistoryView, InteractionConfig, InteractionState, ObservationTaskCompletion,
                 ObservationTaskRequest, ObservationTaskStart,
             },
         };
-        use nautilus_common::cache::Cache;
         use nautilus_model::{
             data::{Bar, BarType},
             identifiers::StrategyId,
             types::Quantity,
         };
-        use std::{cell::RefCell, rc::Rc, str::FromStr};
+        use std::str::FromStr;
 
         let instrument = InstrumentId::from("AUD/USD.SIM");
         let bar_type = BarType::from_str("AUD/USD.SIM-5-MINUTE-LAST-EXTERNAL").unwrap();
         let key = StruxisStateKey::from_bar_type(&bar_type).unwrap();
-        let cache = Rc::new(RefCell::new(Cache::default()));
-        let struxis = Struxis::new(
-            StruxisConfig::builder().build(),
-            NautilusRuntime::new(Rc::clone(&cache)),
-        );
+        let struxis = Struxis::new(StruxisConfig::builder().build());
         struxis.register(
             key,
             StruxisRegistrant::Strategy(StrategyId::from("WIRE-TEST")),
@@ -984,8 +990,8 @@ pub(crate) mod keyzone_projection_tests {
             100_u64.into(),
             100_u64.into(),
         );
-        cache.borrow_mut().add_bar(bar).unwrap();
-        struxis.process(&bar);
+
+        struxis.process(standard_sbar(&bar));
         let mut registry = KeyZoneRegistry::new(instrument);
         let (id, _) = registry
             .create_fixed(
@@ -1058,21 +1064,15 @@ pub(crate) mod keyzone_projection_tests {
     #[test]
     fn keyzone_projection_matches_real_structure_dataflow() {
         use capitus_struxis::{
-            NautilusRuntime, ProcessOutcome, Struxis, StruxisConfig, StruxisRegistrant,
-            StruxisStateKey,
+            ProcessOutcome, Struxis, StruxisConfig, StruxisRegistrant, StruxisStateKey,
         };
-        use nautilus_common::cache::Cache;
         use nautilus_model::{
             data::{Bar, BarType},
             identifiers::StrategyId,
             types::Quantity,
         };
-        use std::{cell::RefCell, rc::Rc, str::FromStr};
-        let cache = Rc::new(RefCell::new(Cache::default()));
-        let struxis = Struxis::new(
-            StruxisConfig::builder().build(),
-            NautilusRuntime::new(Rc::clone(&cache)),
-        );
+        use std::str::FromStr;
+        let struxis = Struxis::new(StruxisConfig::builder().build());
         let bar_type = BarType::from_str("AUD/USD.SIM-1-MINUTE-LAST-EXTERNAL").unwrap();
         let key = StruxisStateKey::from_bar_type(&bar_type).unwrap();
         struxis.register(
@@ -1110,9 +1110,9 @@ pub(crate) mod keyzone_projection_tests {
                 time,
                 time,
             );
-            cache.borrow_mut().add_bar(bar).unwrap();
+
             assert!(matches!(
-                struxis.process(&bar).outcome,
+                struxis.process(standard_sbar(&bar)).outcome,
                 ProcessOutcome::Processed { .. }
             ));
         }
@@ -1174,16 +1174,14 @@ pub(crate) mod keyzone_projection_tests {
     #[test]
     fn accumulated_projection_survives_history_loss_and_preserves_previous_checkpoints() {
         use capitus_struxis::{
-            NautilusRuntime, Struxis, StruxisConfig, StruxisRegistrant, StruxisStateKey, keyzone::*,
+            Struxis, StruxisConfig, StruxisRegistrant, StruxisStateKey, keyzone::*,
         };
-        use nautilus_common::cache::Cache;
         use nautilus_model::{
             data::{Bar, BarType},
             types::Quantity,
         };
-        use std::{cell::RefCell, rc::Rc, str::FromStr};
+        use std::str::FromStr;
         let bar_type = BarType::from_str("AUD/USD.SIM-1-MINUTE-LAST-EXTERNAL").unwrap();
-        let cache = Rc::new(RefCell::new(Cache::default()));
         let key = StruxisStateKey::from_bar_type(&bar_type).unwrap();
         let mut registry = KeyZoneRegistry::new(key.instrument_id);
         let (zone, _) = registry
@@ -1203,19 +1201,16 @@ pub(crate) mod keyzone_projection_tests {
             1_u64.into(),
             1_u64.into(),
         );
-        cache.borrow_mut().add_bar(first).unwrap();
-        let binding = Struxis::new(
-            StruxisConfig::builder().build(),
-            NautilusRuntime::new(Rc::clone(&cache)),
-        );
+
+        let binding = Struxis::new(StruxisConfig::builder().build());
         binding.register(
             key,
             StruxisRegistrant::Strategy(nautilus_model::identifiers::StrategyId::from(
                 "SUMMARY-PROJECTION",
             )),
         );
-        binding.process(&first);
-        let series = binding.state(key).unwrap().sbars().clone();
+        binding.process(standard_sbar(&first));
+        let state = binding.state(key).unwrap();
         let mut ids = KeyZoneEngine::new();
         registry
             .create_observation(
@@ -1230,10 +1225,11 @@ pub(crate) mod keyzone_projection_tests {
                     completion: ObservationTaskCompletion::AfterOneInteraction,
                     deadline: None,
                 },
-                BarHistoryView::new(&series, 1_u64.into(), None).unwrap(),
+                BarHistoryView::new(state.sbars(), 1_u64.into(), None).unwrap(),
                 10_u64.into(),
             )
             .unwrap();
+        drop(state);
         let before = KeyZoneCheckpoint::from_registry(&registry).unwrap();
         let second = Bar::new(
             bar_type,
@@ -1245,8 +1241,10 @@ pub(crate) mod keyzone_projection_tests {
             2_u64.into(),
             2_u64.into(),
         );
-        cache.borrow_mut().add_bar(second).unwrap();
-        registry.advance(key, &second, 20_u64.into()).unwrap();
+        binding.process(standard_sbar(&second));
+        registry
+            .advance(key, &standard_sbar(&second), 20_u64.into())
+            .unwrap();
         let after = KeyZoneCheckpoint::from_registry(&registry).unwrap();
         assert_eq!(before.interactions[0].bar_count, "1");
         assert_eq!(before.interactions[0].state, "Active");
@@ -1254,7 +1252,14 @@ pub(crate) mod keyzone_projection_tests {
         assert_eq!(after.interactions[0].bar_count, "2");
         assert_eq!(after.interactions[0].state, "Ended");
         assert_eq!(after.interactions[0].ended_side.as_deref(), Some("Above"));
-        cache.borrow_mut().reset();
+        binding
+            .unregister(
+                key,
+                StruxisRegistrant::Strategy(nautilus_model::identifiers::StrategyId::from(
+                    "SUMMARY-PROJECTION",
+                )),
+            )
+            .unwrap();
         assert_eq!(KeyZoneCheckpoint::from_registry(&registry).unwrap(), after);
         assert_eq!(before.interactions[0].bar_count, "1");
     }

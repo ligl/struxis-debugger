@@ -65,9 +65,8 @@ fn validate_catalog_bars(bars: &[Bar], bar_type: &str) -> Result<()> {
 
 /// The validated, owned market-data projection returned by Origin Load.
 ///
-/// Bars are copied from Struxis' read-only SBarSeries only after the complete
-/// Catalog input has been processed and validated. The BacktestEngine and its
-/// Cache are disposed before this value is returned.
+/// The returned catalog bars have been verified against the complete accepted
+/// SBar history. The BacktestEngine and its Cache are disposed before return.
 #[derive(Debug, Clone)]
 pub(crate) struct OriginLoad {
     pub(crate) origin_dataset_id: uuid::Uuid,
@@ -90,7 +89,7 @@ pub(crate) fn load_origin(catalog_path: &Path, bar_type: &str) -> Result<OriginL
     use std::str::FromStr;
 
     use capitus_strategy::StruxisDemo;
-    use capitus_struxis::{NautilusRuntime, Struxis, StruxisConfig, StruxisStateKey};
+    use capitus_struxis::{Struxis, StruxisConfig, StruxisStateKey};
     use nautilus_backtest::{
         config::{BacktestEngineConfig, SimulatedVenueConfig},
         engine::BacktestEngine,
@@ -143,7 +142,6 @@ pub(crate) fn load_origin(catalog_path: &Path, bar_type: &str) -> Result<OriginL
     };
     let mut engine = BacktestEngine::new(engine_config)?;
     let setup_result = (|| -> Result<(
-        Vec<Bar>,
         StructureCheckpoint,
         Option<crate::checkpoint::KeyZoneCheckpoint>,
     )> {
@@ -159,15 +157,16 @@ pub(crate) fn load_origin(catalog_path: &Path, bar_type: &str) -> Result<OriginL
         )?;
         engine.add_instrument(instrument)?;
 
-        let runtime = NautilusRuntime::new(engine.kernel().cache.clone());
         let mut struxis_config = StruxisConfig::builder().build();
         let (cbars, swings, trends) = capitus_struxis::structure::structure::Structure::resolve_capacities(struxis_config.structure_cbars_capacity, struxis_config.structure_swings_capacity, struxis_config.structure_trends_capacity);
         // The input length adds a minimum only when it is nonzero.
         let input_capacity = std::num::NonZeroUsize::new(origin_bars.len());
+        let sbars = capitus_struxis::sbar::SBarSeries::resolve_capacity(struxis_config.sbar_capacity);
+        struxis_config.sbar_capacity = Some(input_capacity.map_or(sbars, |minimum| sbars.max(minimum)));
         struxis_config.structure_cbars_capacity = Some(input_capacity.map_or(cbars, |minimum| cbars.max(minimum)));
         struxis_config.structure_swings_capacity = Some(input_capacity.map_or(swings, |minimum| swings.max(minimum)));
         struxis_config.structure_trends_capacity = Some(input_capacity.map_or(trends, |minimum| trends.max(minimum)));
-        let struxis = Struxis::new(struxis_config, runtime);
+        let struxis = Struxis::new(struxis_config);
         let strategy = StruxisDemo::new(
             struxis.clone(),
             StrategyId::from("STRUXIS-DEBUGGER-ORIGIN-LOAD"),
@@ -187,7 +186,6 @@ pub(crate) fn load_origin(catalog_path: &Path, bar_type: &str) -> Result<OriginL
                 anyhow::anyhow!("Struxis state {state_key:?} was not created by Origin Load")
             })?;
             validate_sbar_series(&origin_bars, state.sbars())?;
-            let extracted = state.sbars().last_n(state.sbars().len());
             let structure = structure_from_state_view(&state).map_err(anyhow::Error::msg)?;
             anyhow::ensure!(
                 state.last_ts_event() == origin_bars.last().map(|bar| bar.ts_event),
@@ -198,7 +196,7 @@ pub(crate) fn load_origin(catalog_path: &Path, bar_type: &str) -> Result<OriginL
             let keyzone = struxis.keyzone();
             let keyzones = crate::checkpoint::KeyZoneCheckpoint::from_engine(&keyzone, state_key)
                 .map_err(anyhow::Error::msg)?;
-            (extracted, structure, Some(keyzones))
+            (structure, Some(keyzones))
         };
 
         Ok(owned_projection)
@@ -206,7 +204,8 @@ pub(crate) fn load_origin(catalog_path: &Path, bar_type: &str) -> Result<OriginL
 
     // Dispose the temporary engine even when strategy processing or validation fails.
     engine.dispose();
-    let (bars, structure, keyzones) = setup_result?;
+    let (structure, keyzones) = setup_result?;
+    let bars = origin_bars;
     let sbar_sequence_fingerprint = crate::dataset::sequence_fingerprint(state_key, &bars)?;
 
     Ok(OriginLoad {
@@ -220,6 +219,20 @@ pub(crate) fn load_origin(catalog_path: &Path, bar_type: &str) -> Result<OriginL
     })
 }
 
+fn standard_sbar(bar: &Bar) -> capitus_struxis::sbar::SBar {
+    capitus_struxis::sbar::SBar {
+        bar_type: bar.bar_type,
+        open: bar.open,
+        high: bar.high,
+        low: bar.low,
+        close: bar.close,
+        volume: bar.volume,
+        open_interest: None,
+        ts_event: bar.ts_event,
+        ts_init: bar.ts_init,
+    }
+}
+
 /// Validates the complete Origin input against the SBar sequence exposed by Struxis.
 ///
 /// The caller must pass the read-only series from the matching
@@ -230,8 +243,6 @@ pub(crate) fn validate_sbar_series(
     origin_bars: &[Bar],
     sbar_series: &capitus_struxis::sbar::SBarSeries,
 ) -> Result<()> {
-    use capitus_struxis::sbar::SBar;
-
     let actual_count = sbar_series.len();
     let expected_count = origin_bars.len();
     if actual_count != expected_count {
@@ -250,6 +261,7 @@ pub(crate) fn validate_sbar_series(
 
     for (loaded_index, (expected, actual)) in origin_bars.iter().zip(actual_bars.iter()).enumerate()
     {
+        let expected = standard_sbar(expected);
         let mut differences = Vec::new();
 
         if expected.id() != actual.id() {
@@ -331,9 +343,7 @@ mod tests {
     #[cfg(feature = "catalog-integration-tests")]
     use std::path::PathBuf;
 
-    use capitus_struxis::{
-        NautilusRuntime, Struxis, StruxisConfig, StruxisRegistrant, StruxisStateKey,
-    };
+    use capitus_struxis::{Struxis, StruxisConfig, StruxisRegistrant, StruxisStateKey};
     use nautilus_common::cache::Cache;
     use nautilus_model::{
         data::{Bar, BarType},
@@ -364,10 +374,7 @@ mod tests {
 
     fn processed_sbar_series(bars: &[Bar]) -> (Struxis, StruxisStateKey) {
         let cache = Rc::new(RefCell::new(Cache::default()));
-        let struxis = Struxis::new(
-            StruxisConfig::builder().build(),
-            NautilusRuntime::new(Rc::clone(&cache)),
-        );
+        let struxis = Struxis::new(StruxisConfig::builder().build());
         let key = StruxisStateKey::from_bar_type(&bars[0].bar_type).unwrap();
         let registrant = StruxisRegistrant::Strategy(StrategyId::from("ORIGIN-VALIDATION-TEST"));
         struxis.register(key, registrant);
@@ -378,7 +385,7 @@ mod tests {
                 .add_bar(bar.clone())
                 .expect("fixture Bar should be accepted by Cache");
             assert!(matches!(
-                struxis.process(bar).outcome,
+                struxis.process(standard_sbar(bar)).outcome,
                 capitus_struxis::ProcessOutcome::Processed { .. }
             ));
         }

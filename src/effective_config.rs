@@ -16,6 +16,8 @@ const CONFIG_HASH_PREFIX: &[u8] = b"capitus.debug-chart.config\0";
 pub(crate) struct EffectiveStruxisConfig {
     // Retained in canonical Snapshot metadata for compatibility.
     pub(crate) enable_structure: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) sbar_capacity: Option<NonZeroUsize>,
     pub(crate) structure_cbars_capacity: NonZeroUsize,
     pub(crate) structure_swings_capacity: NonZeroUsize,
     pub(crate) structure_trends_capacity: NonZeroUsize,
@@ -33,6 +35,9 @@ impl EffectiveStruxisConfig {
             );
         Self {
             enable_structure: true,
+            sbar_capacity: Some(capitus_struxis::sbar::SBarSeries::resolve_capacity(
+                config.sbar_capacity,
+            )),
             structure_cbars_capacity: cbars,
             structure_swings_capacity: swings,
             structure_trends_capacity: trends,
@@ -191,6 +196,7 @@ mod tests {
         let value = serde_json::to_value(&defaults).unwrap();
         assert_eq!(value["keyzoneCapacity"], serde_json::json!(100));
         for field in [
+            "sbarCapacity",
             "structureCbarsCapacity",
             "structureSwingsCapacity",
             "structureTrendsCapacity",
