@@ -7,6 +7,17 @@ edition = "2024"
 [features]
 # Enables integration tests that require the local test_data/catalog dataset.
 catalog-integration-tests = []
+default = []
+high-precision = [
+    "capitus-struxis/high-precision",
+    "capitus-strategy/high-precision",
+    "nautilus-backtest/high-precision",
+    "nautilus-common/high-precision",
+    "nautilus-execution/high-precision",
+    "nautilus-model/high-precision",
+    "nautilus-persistence/high-precision",
+    "nautilus-trading/high-precision",
+]
 
 [build-dependencies]
 tauri-build = { version = "2.7.6", features = [] }
