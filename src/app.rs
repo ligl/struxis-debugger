@@ -312,7 +312,9 @@ impl AppState {
             instrument_id: manifest.instrument_id,
             bar_type: manifest.bar_type,
             timeframe: capitus_struxis::StruxisStateKey::from_bar_type(&bar_type)
-                .map_err(|error| reference_error(format!("Unsupported Reference timeframe: {error}")))?
+                .map_err(|error| {
+                    reference_error(format!("Unsupported Reference timeframe: {error}"))
+                })?
                 .timeframe
                 .to_string(),
             snapshot_generated_at: manifest.snapshot_generated_at,

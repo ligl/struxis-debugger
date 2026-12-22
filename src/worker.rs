@@ -1329,7 +1329,10 @@ mod tests {
         )
         .expect("initialize long replay");
         assert_eq!(
-            session.effective_config.sbar_capacity.map(std::num::NonZeroUsize::get),
+            session
+                .effective_config
+                .sbar_capacity
+                .map(std::num::NonZeroUsize::get),
             Some(10_001)
         );
         assert_eq!(
@@ -1699,7 +1702,10 @@ mod tests {
                 .as_ref()
                 .expect("sink receives effective Struxis config");
             assert!(effective.enable_structure);
-            assert_eq!(effective.sbar_capacity.map(std::num::NonZeroUsize::get), Some(10_000));
+            assert_eq!(
+                effective.sbar_capacity.map(std::num::NonZeroUsize::get),
+                Some(10_000)
+            );
             assert_eq!(effective.structure_cbars_capacity.get(), 10000);
             assert_eq!(effective.structure_swings_capacity.get(), 2000);
             assert_eq!(effective.structure_trends_capacity.get(), 666);

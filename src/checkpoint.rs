@@ -12,8 +12,8 @@ use capitus_struxis::{
     StruxisStateView,
     sbar::SBarSeries,
     structure::{
-        structure::Structure,
         leg::Leg,
+        structure::Structure,
         trend::{Trend, TrendSeries},
     },
 };
@@ -200,13 +200,20 @@ pub(crate) struct LegCheckpoint {
 
 impl LegCheckpoint {
     fn from_leg(leg: &Leg, structure: &Structure) -> Result<Self, String> {
-        let end = structure.cbars().get(leg.cbar_end_id)
+        let end = structure
+            .cbars()
+            .get(leg.cbar_end_id)
             .ok_or_else(|| format!("Leg end CBar {} is unavailable", leg.cbar_end_id))?;
         // Keep the existing snapshot wire format. This is a presentation
         // property derived from the authoritative terminal CBar, not Leg state.
         Ok(Self {
             direction: format!("{:?}", leg.direction),
-            end_kind: if end.fractal_type.is_some() { "Fractal" } else { "Observation" }.to_owned(),
+            end_kind: if end.fractal_type.is_some() {
+                "Fractal"
+            } else {
+                "Observation"
+            }
+            .to_owned(),
             cbar_start_id: leg.cbar_start_id.to_string(),
             cbar_end_id: leg.cbar_end_id.to_string(),
             sbar_start_id: leg.sbar_start_id.to_string(),
@@ -277,9 +284,7 @@ fn project_trends(series: &TrendSeries) -> Vec<TrendCheckpoint> {
     series.iter().map(TrendCheckpoint::from).collect()
 }
 
-fn project_feature_sequence(
-    structure: &Structure,
-) -> Option<Vec<FeatureElementCheckpoint>> {
+fn project_feature_sequence(structure: &Structure) -> Option<Vec<FeatureElementCheckpoint>> {
     structure.feature_sequence().and_then(|elements| {
         elements
             .iter()
