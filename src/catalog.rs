@@ -335,7 +335,7 @@ pub(crate) fn validate_sbar_series(
 
 #[cfg(test)]
 mod tests {
-    use super::validate_sbar_series;
+    use super::{standard_sbar, validate_sbar_series};
     use std::{cell::RefCell, rc::Rc, str::FromStr};
 
     #[cfg(feature = "catalog-integration-tests")]
