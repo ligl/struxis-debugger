@@ -70,6 +70,8 @@ The Debugger consumes the local working tree through Cargo path dependencies:
 
 This allows debugging the latest local Capitus code, including uncommitted changes, without a Git revision bump or fetching the private source through Cargo. The application owns its separate `Cargo.lock` and target directory. The lockfile fixes the external dependency graph, not the contents of local path dependencies. If Capitus changes its dependency graph, update the Debugger lockfile deliberately. When Capitus upgrades NautilusTrader, align the Debugger's direct NautilusTrader pins with the same revision before rebuilding, so both share the same runtime types.
 
+Every Cargo build checks the current sibling Capitus and Debugger `Cargo.toml` and `Cargo.lock` files before running the Tauri build script. The check compares the declared Nautilus dependency versions and source selectors, and verifies that every resolved Nautilus package used by the Debugger matches Capitus by name, version, and exact source (including the Git revision). Capitus may contain additional Nautilus packages. A mismatch, missing file, or unverifiable/duplicate package identity fails the build with a diagnostic. The check does not change either lockfile or hard-code a particular revision, and Cargo re-runs it when any of the four files changes. Run the focused regression suite with `cargo test --locked --offline --test nautilus_version_consistency` from the Debugger repository root.
+
 The Capitus checkout must already be available locally and authorized for use. Do not copy Capitus source or market data into this repository.
 
 ## Prerequisites

@@ -22,6 +22,7 @@ high-precision = [
 
 [build-dependencies]
 tauri-build = { version = "2.7.6", features = [] }
+toml = "=1.2.3"
 
 [dependencies]
 tauri = { version = "2.12.7", features = ["devtools"] }
@@ -44,6 +45,7 @@ anyhow = "1.0.105"
 log = "0.4.35"
 
 [dev-dependencies]
+toml = "=1.2.3"
 nautilus-model = { version = "0.71.0", git = "https://github.com/nautechsystems/nautilus_trader.git", rev = "930aa1a20ced4b7498718ba423657df951c94fa3", default-features = false, features = ["test-support"] }
 
 [lints]
