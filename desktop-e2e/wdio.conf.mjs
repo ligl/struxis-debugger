@@ -2,9 +2,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const configDirectory = path.dirname(fileURLToPath(import.meta.url));
-const appBinaryPath = path.resolve(
+const appBinaryPath = process.env.CAPITUS_STRUXIS_DEBUGGER_APP_BINARY ?? path.resolve(
   configDirectory,
-  "../../../target/debug/capitus-struxis-debugger",
+  "../target/debug/capitus-struxis-debugger",
 );
 
 export const config = {

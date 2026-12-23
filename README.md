@@ -4,7 +4,7 @@ Struxis Debugger is a desktop application for inspecting, visualizing, and repla
 
 The application brings market data, derived structures, replay state, and diagnostic information into an interactive charting workspace. It is intended for developing, verifying, and troubleshooting Struxis behavior—not for live order execution.
 
-> **Repository status:** Struxis Debugger has its own public Git repository, but its Rust package currently depends on crates and dependency declarations in the private Capitus Cargo workspace. The public repository is **not yet a standalone Rust build**. See [Build and dependency model](#build-and-dependency-model).
+> **Repository status:** Struxis Debugger owns its own Cargo workspace, lockfile, and desktop build workflow. It is a local engineering tool that consumes the current Capitus checkout through sibling-directory path dependencies. See [Build and dependency model](#build-and-dependency-model).
 
 ## What it provides
 
@@ -38,7 +38,8 @@ struxis-debugger/
 ├── src/                 # Rust application, replay and diagnostic integration
 ├── frontend/            # Vue frontend and browser E2E tests
 ├── desktop-e2e/         # Desktop E2E test harness
-├── Cargo.toml           # Rust crate (Capitus workspace dependencies)
+├── Cargo.toml           # Standalone Rust package and Cargo workspace
+├── Cargo.lock           # Locked dependency graph
 ├── package.json         # Root-level frontend command wrappers
 ├── tauri.conf.json      # Tauri desktop configuration
 └── README.md
@@ -46,48 +47,60 @@ struxis-debugger/
 
 The application owns its desktop UI, IPC interactions, replay worker lifecycle, and snapshot storage. It does not require `capitus-terminal` or `capitus-node` as application entry points.
 
+## Related projects
+
+- [Capitus](https://github.com/ligl/capitus) — trading intelligence and market-structure analysis system, including the Struxis and Strategy crates consumed by this debugger. Access to its private source requires authorization.
+
 ## Build and dependency model
 
-The source of truth is this public repository. In the Capitus development environment, it is used at:
+Struxis Debugger is the application source of truth and is maintained independently of the Capitus repository. It is not a Capitus workspace member or Git submodule. Build, test, and commit changes from this repository's root.
+
+Keep both existing repositories as sibling directories:
 
 ```text
-capitus/
-└── crates/
-    ├── struxis/
-    ├── strategy/
-    └── struxis-debugger/    # Git submodule → this public repository
+workspace/
+├── capitus/
+└── struxis-debugger/
 ```
 
-This is **one source repository**, not two synchronized copies. Capitus records a specific submodule commit. Updates to this project are committed and pushed from `struxis-debugger`, then the submodule pointer is updated in Capitus.
+The Debugger consumes the local working tree through Cargo path dependencies:
 
-**Current limitation:** `Cargo.toml` uses `workspace = true` dependencies (including `capitus-struxis`, `capitus-strategy`, and NautilusTrader crates), plus workspace lint settings. Consequently, cloning this public repository alone does not provide the complete Rust build graph. A standalone build will require an explicit dependency and workspace configuration change; no such capability is claimed here.
+- `capitus-struxis`: `../capitus/crates/struxis`
+- `capitus-strategy`: `../capitus/crates/strategy`
+
+This allows debugging the latest local Capitus code, including uncommitted changes, without a Git revision bump or fetching the private source through Cargo. The application owns its separate `Cargo.lock` and target directory. The lockfile fixes the external dependency graph, not the contents of local path dependencies. If Capitus changes its dependency graph, update the Debugger lockfile deliberately. When Capitus upgrades NautilusTrader, align the Debugger's direct NautilusTrader pins with the same revision before rebuilding, so both share the same runtime types.
+
+The Capitus checkout must already be available locally and authorized for use. Do not copy Capitus source or market data into this repository.
 
 ## Prerequisites
 
-For development inside the Capitus workspace:
+For development in the standalone repository:
 
-- Rust toolchain supporting **edition 2024** and the workspace's pinned dependencies.
+- Rust 1.100.1 or newer, supporting **edition 2024**.
 - **Bun 1.4.3**, as declared in `package.json`.
 - **Tauri 2 CLI** (`cargo tauri`) and the platform's Tauri 2 system prerequisites.
-- Access to the Capitus Cargo workspace and its dependencies.
+- An authorized local Capitus checkout at `../capitus`, plus access to the locked third-party dependencies.
 
 On Linux, follow the [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/) for required WebKit/GTK development packages. These system dependencies do not need reinstalling when the Git repository is reorganized.
 
 ## Development
 
-### 1. Prepare the workspace
-
-If you are using the Capitus repository, initialize the submodule:
+### 1. Prepare the standalone workspace and Catalog
 
 ```bash
-git submodule update --init --recursive
+# From the directory that already contains the local capitus checkout:
+git clone https://github.com/ligl/struxis-debugger.git
+cd struxis-debugger
+cargo fetch --locked
 ```
 
-From the **Capitus repository root**, go to the project:
+Configure the Nautilus Parquet Catalog using an absolute directory path. For a Catalog already maintained by Capitus:
 
 ```bash
-cd crates/struxis-debugger
+export CAPITUS_STRUXIS_DEBUGGER_CATALOG_DIR="$(cd ../capitus/test_data/catalog && pwd)"
 ```
+
+If the environment variable is not set, the development build uses `test_data/catalog` in the Debugger project. The application does not copy or modify the Catalog during discovery. Real-Catalog tests, including the discovery test in the default test suite, use the same configured directory. The Catalog is not distributed with this repository.
 
 ### 2. Install frontend dependencies
 
@@ -117,11 +130,15 @@ Run these commands from the `struxis-debugger` project root unless stated otherw
 
 ## Validation
 
-From the **Capitus workspace root**:
+From the **struxis-debugger project root**, after fetching the lockfile dependencies and configuring the test Catalog:
 
 ```bash
-cargo check -p capitus-struxis-debugger
-cargo test -p capitus-struxis-debugger
+cargo fmt --all -- --check
+cargo clippy --locked --offline --all-targets -- -D warnings
+cargo check --locked --offline
+cargo test --locked --offline
+cargo test --locked --offline --features high-precision
+cargo test --locked --offline --features catalog-integration-tests
 ```
 
 From the **struxis-debugger project root**:
@@ -148,32 +165,15 @@ For UI diagnostics, right-click in the Debugger window and select **复制文档
 
 - **Struxis** owns market-structure semantics and calculations.
 - **Struxis Debugger** owns visualization, replay controls, inspection, snapshots, and desktop interaction.
-- **NautilusTrader and Capitus dependencies** supply the relevant integration and data model in the current workspace.
+- **NautilusTrader and local Capitus crates** supply the relevant runtime, integration, and data model.
 - The debugger is a diagnostic and development tool, not a separate trading execution engine.
 
 Detailed implementation behavior should be checked against the source and tests. Architecture documents previously referenced under `capitus/docs/architecture/struxis/` are not included in this repository by those old relative paths; do not treat the former README links as valid public documentation.
 
 ## Contributing and development workflow
 
-When working from the Capitus checkout, commit changes **inside the submodule first**:
-
-```bash
-cd crates/struxis-debugger
-git add .
-git commit -m "docs: update debugger documentation"
-git push origin main
-```
-
-Then update the pinned submodule commit in the parent repository:
-
-```bash
-cd ../..
-git add crates/struxis-debugger
-git commit -m "chore: update struxis-debugger submodule"
-```
-
-The public repo and the private parent repo have separate Git histories. The parent repository tracks the exact public commit used by Capitus.
+Debugger changes are committed and pushed in this repository only. Capitus does not record a Debugger submodule pointer. Local Capitus changes are picked up on the next build. Update the lockfile and direct NautilusTrader dependencies only when the underlying dependency graph changes, and validate the affected application behavior.
 
 ## Project status
 
-This README describes the current repository integration and developer entry points. Independent installation and compilation from a fresh public-only clone remain future work until its workspace-based Rust dependencies are decoupled or published.
+The standalone workspace and independent source repository define the build boundary. Rust/Tauri builds and Catalog/native desktop tests still require the dependencies and local prerequisites described above. The commands are validation entry points, not a claim that all tests currently pass.

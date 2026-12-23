@@ -12,8 +12,7 @@ use crate::{
 };
 
 fn test_catalog_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../test_data/catalog")
+    crate::discovery::configured_catalog_root()
         .canonicalize()
         .unwrap_or_else(|_| PathBuf::from("/nonexistent/catalog"))
 }

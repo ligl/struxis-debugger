@@ -48,12 +48,10 @@ mod worker;
 
 #[test]
 fn loads_ethusdt_perpetual_daily_origin_with_structure() {
-    use std::path::PathBuf;
-
     // Exact stream reported to fail in the debugger. Do not replace this with
     // another instrument/timeframe, or the regression may stop reproducing it.
     const ETH_BAR_TYPE: &str = "ETHUSDT-PERP.BINANCE-1-DAY-LAST-EXTERNAL";
-    let catalog_path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../test_data/catalog");
+    let catalog_path = discovery::configured_catalog_root();
 
     let origin = catalog::load_origin(&catalog_path, ETH_BAR_TYPE).unwrap_or_else(|error| {
         panic!("Origin Load failed for regression stream {ETH_BAR_TYPE}: {error:#}")

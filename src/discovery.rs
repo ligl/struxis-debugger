@@ -23,7 +23,10 @@ use serde::Serialize;
 
 /// The Catalog root used by the standalone Debugger during development.
 pub(crate) fn configured_catalog_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../test_data/catalog")
+    std::env::var_os("CAPITUS_STRUXIS_DEBUGGER_CATALOG_DIR").map_or_else(
+        || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("test_data/catalog"),
+        PathBuf::from,
+    )
 }
 
 /// Frontend-safe metadata for one discovered Catalog bar stream.

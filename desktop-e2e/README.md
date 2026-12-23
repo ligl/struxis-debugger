@@ -12,7 +12,7 @@ This harness tests the real Tauri application and WebKitGTK WebView. It is separ
   sudo apt-get install webkit2gtk-driver
   ```
 
-- The repository's configured test Catalog at `test_data/catalog`.
+- A test Catalog configured with `CAPITUS_STRUXIS_DEBUGGER_CATALOG_DIR`, or at the standalone project's `test_data/catalog`.
 
 The harness uses WebdriverIO with `@wdio/tauri-service` and the external driver provider. It does not add a testing plugin to the production Tauri app. The service may install `tauri-driver` through Cargo on the first run.
 
@@ -20,7 +20,7 @@ The initial smoke suite uses only standard WebDriver DOM operations. Before test
 
 ## Run
 
-From `crates/struxis-debugger`:
+From the standalone `struxis-debugger` repository root:
 
 ```bash
 bun run test:e2e:desktop

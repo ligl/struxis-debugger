@@ -340,8 +340,6 @@ mod tests {
 
     #[cfg(feature = "catalog-integration-tests")]
     use super::load_bars;
-    #[cfg(feature = "catalog-integration-tests")]
-    use std::path::PathBuf;
 
     use capitus_struxis::{Struxis, StruxisConfig, StruxisRegistrant, StruxisStateKey};
     use nautilus_common::cache::Cache;
@@ -634,8 +632,7 @@ mod tests {
     #[cfg(feature = "catalog-integration-tests")]
     #[test]
     fn loads_origin_through_backtest_strategy_and_struxis() {
-        let catalog_path =
-            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../test_data/catalog");
+        let catalog_path = crate::discovery::configured_catalog_root();
 
         let origin = super::load_origin(&catalog_path, BAR_TYPE)
             .unwrap_or_else(|error| panic!("Origin Load failed: {error:#}"));
@@ -694,8 +691,7 @@ mod tests {
     #[cfg(feature = "catalog-integration-tests")]
     #[test]
     fn reads_complete_catalog_dataset_in_event_time_order() {
-        let catalog_path =
-            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../test_data/catalog");
+        let catalog_path = crate::discovery::configured_catalog_root();
 
         let bars = load_bars(&catalog_path, BAR_TYPE)
             .unwrap_or_else(|error| panic!("failed to load {BAR_TYPE}: {error:#}"));

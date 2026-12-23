@@ -3,8 +3,6 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 CRATE_DIR="$(cd -- "$SCRIPT_DIR/.." && pwd)"
-REPO_ROOT="$(cd -- "$CRATE_DIR/../.." && pwd)"
-APP_BINARY="$REPO_ROOT/target/debug/capitus-struxis-debugger"
 
 # Ubuntu's webkit2gtk-driver package provides the WebKitWebDriver executable;
 # the package name itself is not a command.
@@ -51,6 +49,14 @@ if ! command -v cargo >/dev/null 2>&1 || ! cargo tauri --version >/dev/null 2>&1
   exit 2
 fi
 
+# Resolve the standalone target directory, including a caller-defined CARGO_TARGET_DIR.
+TARGET_DIR="$(
+  cd "$CRATE_DIR"
+  cargo metadata --locked --offline --no-deps --format-version 1 |
+    node -p 'JSON.parse(require("node:fs").readFileSync(0, "utf8")).target_directory'
+)"
+APP_BINARY="$TARGET_DIR/debug/capitus-struxis-debugger"
+
 echo "==> Building the real Tauri application (debug, no bundle)"
 (
   cd "$CRATE_DIR"
@@ -62,6 +68,7 @@ if [[ ! -x "$APP_BINARY" ]]; then
   exit 2
 fi
 APP_BINARY="$(readlink -f "$APP_BINARY")"
+export CAPITUS_STRUXIS_DEBUGGER_APP_BINARY="$APP_BINARY"
 
 # Isolate native workflow Snapshot writes from the user's real inventory.
 E2E_SNAPSHOT_ROOT="$(mktemp -d -t capitus-debugger-e2e-snapshots.XXXXXX)"
