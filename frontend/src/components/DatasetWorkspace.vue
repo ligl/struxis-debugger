@@ -21,6 +21,8 @@ defineProps<{
   refreshing: boolean;
   loading: boolean;
   mutationBusy: boolean;
+  catalogDirectory?: string;
+  catalogSelectionDisabled?: boolean;
   discoveryError: string;
   origin: OriginDatasetDto | null;
   loadStatus: "idle" | "loading" | "loaded" | "failed";
@@ -47,6 +49,7 @@ defineProps<{
 
 const emit = defineEmits<{
   refreshCatalog: [];
+  chooseCatalogDirectory: [];
   selectDataset: [id: string];
   loadOrigin: [];
   createTestDataset: [];
@@ -90,12 +93,15 @@ function handleRangeBoundaryChange(edge: "start" | "end", sbarId: string): void 
           :refreshing="refreshing"
           :loading="loading"
           :mutation-busy="mutationBusy"
+          :catalog-directory="catalogDirectory"
+          :catalog-selection-disabled="catalogSelectionDisabled"
           :discovery-error="discoveryError"
           :origin="origin"
           :load-status="loadStatus"
           :load-error="loadError"
           :format-domain-timestamp="formatDomainTimestamp"
           @refresh="emit('refreshCatalog')"
+          @choose-directory="emit('chooseCatalogDirectory')"
           @select-dataset="emit('selectDataset', $event)"
           @load="emit('loadOrigin')"
         />

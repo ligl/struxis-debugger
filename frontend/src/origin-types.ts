@@ -546,3 +546,9 @@ export interface KeyZoneObservationDto {
   terminalAt: string | null;
   terminalDetectedAt: string | null;
 }
+
+export interface CatalogSelection {
+  directory: string;
+  datasets: CatalogDatasetEntry[];
+  changed: boolean;
+}

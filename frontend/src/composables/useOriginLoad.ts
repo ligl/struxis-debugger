@@ -1,5 +1,7 @@
 import { computed, ref } from "vue";
 import {
+  chooseCatalogDirectory,
+  getCatalogDirectory,
   describeIpcError,
   getCurrentOrigin,
   listCatalogDatasets,
@@ -22,6 +24,9 @@ export function useOriginLoad() {
   const discoveryError = ref("");
   const origin = ref<OriginDatasetDto | null>(null);
   const refreshing = ref(false);
+  const catalogDirectory = ref("");
+  const choosingCatalog = ref(false);
+  let directoryGeneration = 0;
   let refreshDatasetsPromise: Promise<void> | null = null;
   let refreshDatasetsRequested = false;
   let originGeneration = 0;
@@ -61,6 +66,41 @@ export function useOriginLoad() {
     });
 
     return refreshDatasetsPromise;
+  }
+
+  async function refreshCatalogDirectory(): Promise<void> {
+    const generation = ++directoryGeneration;
+    try {
+      const directory = await getCatalogDirectory();
+      if (generation === directoryGeneration) catalogDirectory.value = directory;
+    } catch {
+      // Directory display is auxiliary; the discovery result carries errors.
+    }
+  }
+
+  async function selectCatalogDirectory(onChanged: () => Promise<void>): Promise<void> {
+    if (choosingCatalog.value || refreshing.value || loading.value) return;
+    choosingCatalog.value = true;
+    try {
+      const selection = await chooseCatalogDirectory();
+      if (!selection) return;
+      directoryGeneration += 1;
+      catalogDirectory.value = selection.directory;
+      datasets.value = selection.datasets;
+      discoveryError.value = "";
+      if (selection.changed || !datasets.value.some((entry) => entry.id === selectedId.value)) {
+        selectedId.value = datasets.value.find((entry) => entry.available)?.id ?? "";
+      }
+      if (selection.changed) {
+        originGeneration += 1;
+        origin.value = null;
+        loadStatus.value = "idle";
+        loadError.value = "";
+        await onChanged();
+      }
+    } finally {
+      choosingCatalog.value = false;
+    }
   }
 
   async function refreshCurrentOrigin(): Promise<void> {
@@ -118,6 +158,10 @@ export function useOriginLoad() {
     discoveryError,
     origin,
     refreshing,
+    catalogDirectory,
+    choosingCatalog,
+    refreshCatalogDirectory,
+    selectCatalogDirectory,
     selectedDataset,
     refreshDatasets,
     refreshCurrentOrigin,

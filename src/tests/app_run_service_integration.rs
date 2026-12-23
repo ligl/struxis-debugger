@@ -211,6 +211,18 @@ fn active_run_rejects_origin_and_test_dataset_replacement() {
     let test_result = state.create_test_dataset(&origin.first_sbar_id, &origin.last_sbar_id);
     assert_eq!(test_result.unwrap_err().code, IpcErrorCode::Conflict);
 
+    let other_catalog = LifecycleCatalog::new();
+    let settings = other_catalog.0.join("catalog-settings.json");
+    let selection = state.select_catalog(&other_catalog.0, &settings);
+    assert_eq!(
+        selection
+            .err()
+            .expect("active Run blocks Catalog selection")
+            .code,
+        IpcErrorCode::Conflict
+    );
+    assert!(!settings.exists());
+
     let current_origin = state
         .current_origin()
         .expect("current Origin query")

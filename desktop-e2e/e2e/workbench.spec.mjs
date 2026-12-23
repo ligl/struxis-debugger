@@ -38,13 +38,13 @@ describe("Struxis Debugger native desktop", () => {
           return {
             refreshing: refresh instanceof HTMLButtonElement && refresh.disabled,
             hasSelect: select instanceof HTMLSelectElement,
-            optionCount: select instanceof HTMLSelectElement ? select.options.length : 0,
+            optionCount: select instanceof HTMLSelectElement ? Array.from(select.options).filter((item) => item.value && item.value !== "__choose_catalog_directory__").length : 0,
             firstOption: select instanceof HTMLSelectElement ? select.options[0]?.textContent?.trim() ?? "" : "",
             hasError: Boolean(error),
           };
         });
         return state.hasSelect && !state.refreshing &&
-          (state.optionCount > 1 || state.hasError || state.firstOption === "NO STREAMS");
+          (state.optionCount > 0 || state.hasError || state.firstOption === "NO STREAMS");
       },
       {
         timeout: 30_000,
@@ -63,14 +63,16 @@ describe("Struxis Debugger native desktop", () => {
       const select = document.querySelector('[data-testid="catalog-dataset-select"]');
       if (!(select instanceof HTMLSelectElement)) throw new Error("Catalog dataset selector is missing.");
       return {
-        options: Array.from(select.options).map((option) => option.textContent?.trim() ?? ""),
+        options: Array.from(select.options).filter((option) => option.value !== "__choose_catalog_directory__").map((option) => option.textContent?.trim() ?? ""),
+        hasDirectoryChooser: Array.from(select.options).some((option) => option.value === "__choose_catalog_directory__"),
         enabledCount: Array.from(select.options).filter(
-          (option) => option.value && !/UNAVAILABLE/i.test(option.textContent ?? ""),
+          (option) => option.value && option.value !== "__choose_catalog_directory__" && !/UNAVAILABLE/i.test(option.textContent ?? ""),
         ).length,
       };
     });
+    assert.ok(catalogState.hasDirectoryChooser, "Catalog directory chooser must be present");
     assert.ok(
-      catalogState.options.length > 1 || catalogState.options[0] === "NO STREAMS",
+      catalogState.options.length > 0,
       `Catalog IPC completed without options or the explicit empty state: ${JSON.stringify(catalogState)}`,
     );
     if (catalogState.options[0] !== "NO STREAMS") {
@@ -372,10 +374,10 @@ describe("Struxis Debugger native desktop", () => {
           const select = document.querySelector('[data-testid="catalog-dataset-select"]');
           return {
             refreshing: refresh instanceof HTMLButtonElement && refresh.disabled,
-            optionCount: select instanceof HTMLSelectElement ? select.options.length : 0,
+            optionCount: select instanceof HTMLSelectElement ? Array.from(select.options).filter((item) => item.value && item.value !== "__choose_catalog_directory__").length : 0,
           };
         });
-        return !state.refreshing && state.optionCount > 1;
+        return !state.refreshing && state.optionCount > 0;
       },
       {
         timeout: 30_000,

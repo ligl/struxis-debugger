@@ -40,6 +40,39 @@ describe("CatalogPanel", () => {
     wrapper.unmount();
   });
 
+  it("can open a directory chooser even when no Catalog streams exist", async () => {
+    const wrapper = mount(CatalogPanel, {
+      props: {
+        datasets: [], selectedId: "", selectedDataset: null, instrumentGroups: [],
+        refreshing: false, loading: false, mutationBusy: false, discoveryError: "",
+        origin: null, loadStatus: "idle", loadError: "",
+        catalogDirectory: "/previous/catalog", catalogSelectionDisabled: false,
+        formatDomainTimestamp: (value: string | null) => value ?? "—",
+      },
+      global: { stubs: { OriginPanel: true } },
+    });
+    const select = wrapper.get('[data-testid="catalog-dataset-select"]');
+    expect((select.element as HTMLSelectElement).disabled).toBe(false);
+    await select.setValue("__choose_catalog_directory__");
+    expect(wrapper.emitted("chooseDirectory")).toHaveLength(1);
+    expect(wrapper.emitted("selectDataset")).toBeUndefined();
+    expect((select.element as HTMLSelectElement).value).toBe("");
+    expect(wrapper.get('[data-testid="catalog-directory"]').text()).toBe("/previous/catalog");
+    wrapper.unmount();
+    const blocked = mount(CatalogPanel, {
+      props: {
+        datasets: [], selectedId: "", selectedDataset: null, instrumentGroups: [],
+        refreshing: false, loading: false, mutationBusy: false, discoveryError: "",
+        origin: null, loadStatus: "idle", loadError: "",
+        catalogSelectionDisabled: true,
+        formatDomainTimestamp: (value: string | null) => value ?? "—",
+      },
+      global: { stubs: { OriginPanel: true } },
+    });
+    expect((blocked.get('option[value="__choose_catalog_directory__"]').element as HTMLOptionElement).disabled).toBe(true);
+    blocked.unmount();
+  });
+
   it("keeps popover interactions inside the Catalog and Origin status control", async () => {
     const onParentClick = vi.fn();
     const onParentPointerDown = vi.fn();

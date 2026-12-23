@@ -13,6 +13,8 @@
 mod app;
 #[path = "../src/catalog.rs"]
 mod catalog;
+#[path = "../src/catalog_settings.rs"]
+mod catalog_settings;
 #[path = "../src/checkpoint.rs"]
 mod checkpoint;
 #[path = "../src/commands.rs"]

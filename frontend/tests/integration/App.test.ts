@@ -155,6 +155,32 @@ describe("Origin Load workbench", () => {
     mockInitialIpc();
   });
 
+  it("switches Catalog through the workbench and clears the old Origin", async () => {
+    const oldOrigin = makeOrigin("catalog-old-origin");
+    const next = { ...dataset, id: "next-stream", barType: "NEXT.BINANCE-5-MINUTE-LAST-EXTERNAL" };
+    invokeMock.mockImplementation((command) => {
+      if (command === "get_catalog_directory") return Promise.resolve("/old/catalog");
+      if (command === "list_catalog_datasets") return Promise.resolve([dataset]);
+      if (command === "get_current_origin") return Promise.resolve(oldOrigin);
+      if (command === "get_current_test_dataset") return Promise.resolve(null);
+      if (command === "list_snapshots") return Promise.resolve([]);
+      if (command === "get_run_state") return Promise.resolve(null);
+      if (command === "choose_catalog_directory") return Promise.resolve({
+        directory: "/new/catalog", datasets: [next], changed: true,
+      });
+      return Promise.reject(new Error(`Unexpected IPC command: ${command}`));
+    });
+    const wrapper = mountApp();
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="origin-chart-test-stub"]').exists()).toBe(true));
+    await wrapper.get('[data-testid="catalog-dataset-select"]').setValue("__choose_catalog_directory__");
+    await vi.waitFor(() => {
+      expect(invokeMock).toHaveBeenCalledWith("choose_catalog_directory");
+      expect(wrapper.get('[data-testid="catalog-directory"]').text()).toBe("/new/catalog");
+      expect((wrapper.get('[data-testid="catalog-dataset-select"]').element as HTMLSelectElement).value).toBe("next-stream");
+      expect(wrapper.find('[data-testid="origin-chart-test-stub"]').exists()).toBe(false);
+    });
+  });
+
   it("discovers datasets and sends the selected full-stream load request", async () => {
     const origin = makeOrigin("origin-new");
     invokeMock.mockImplementation((command) => {

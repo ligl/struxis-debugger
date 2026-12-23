@@ -102,7 +102,9 @@ Configure the Nautilus Parquet Catalog using an absolute directory path. For a C
 export CAPITUS_STRUXIS_DEBUGGER_CATALOG_DIR="$(cd ../capitus/test_data/catalog && pwd)"
 ```
 
-If the environment variable is not set, the development build uses `test_data/catalog` in the Debugger project. The application does not copy or modify the Catalog during discovery. Real-Catalog tests, including the discovery test in the default test suite, use the same configured directory. The Catalog is not distributed with this repository.
+Alternatively, select **Choose Catalog directory…** in the **DATASET** dropdown. The native folder picker accepts a local Nautilus Parquet Catalog with discoverable Bar streams and matching Instrument metadata. The Debugger remembers the selected absolute path in its per-user application configuration (`catalog.json`) and restores it at startup. The saved selection takes precedence over the environment variable; if no selection has been saved and the environment variable is not set, the development build uses `test_data/catalog` in the Debugger project.
+
+A successful directory change clears the previous Origin and Test Dataset and refreshes the stream list. Reset any existing Replay before switching. Canceling or selecting an invalid directory leaves the previous state and saved selection unchanged. If a saved directory is moved or deleted, select a replacement; discovery reports the missing Catalog. Snapshot files are retained; use the corresponding Catalog when viewing their historical market data. The application does not copy or modify the Catalog during discovery. Real-Catalog tests, including the discovery test in the default test suite, use the same configured directory. The Catalog is not distributed with this repository.
 
 ### 2. Install frontend dependencies
 

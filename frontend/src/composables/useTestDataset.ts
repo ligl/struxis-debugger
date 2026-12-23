@@ -15,10 +15,11 @@ export function useTestDataset(
   const testError = ref("");
   let refreshGeneration = 0;
 
-  function prepareForOrigin(_loadedOrigin: OriginDatasetDto): void {
+  function prepareForOrigin(_loadedOrigin: OriginDatasetDto | null): void {
     // Invalidate any startup/session refresh that began before this Origin handoff.
     refreshGeneration += 1;
     testDataset.value = null;
+    testError.value = "";
   }
 
   async function refreshCurrentTestDataset(): Promise<TestDatasetDto | null> {

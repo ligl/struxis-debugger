@@ -52,10 +52,11 @@ pub(crate) async fn cancel_keyzone_observation(
     })?
 }
 
-use tauri::State;
+use tauri::{Manager, State};
+use tauri_plugin_dialog::DialogExt;
 
 use crate::{
-    app::{AppState, OriginDatasetDto, SnapshotReferenceDto, TestDatasetDto},
+    app::{AppState, CatalogSelection, OriginDatasetDto, SnapshotReferenceDto, TestDatasetDto},
     checkpoint::{ReplayInspectorProjection, ReplayStepResult},
     compare::{CompareRejectCategory, CompareRejection, SnapshotCompareResult},
     discovery::CatalogDatasetEntry,
@@ -77,6 +78,58 @@ pub(crate) async fn list_catalog_datasets(
                 format!("Catalog discovery worker failed: {error}"),
             )
         })?
+}
+
+#[tauri::command]
+pub(crate) fn get_catalog_directory(state: State<'_, AppState>) -> Result<String, IpcError> {
+    Ok(state.catalog_path()?.display().to_string())
+}
+
+#[tauri::command]
+pub(crate) async fn choose_catalog_directory(
+    app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+    state: State<'_, AppState>,
+) -> Result<Option<CatalogSelection>, IpcError> {
+    let state = state.inner().clone();
+    let current = state.catalog_path()?;
+    let settings_file = app
+        .path()
+        .app_config_dir()
+        .map_err(|error| {
+            IpcError::new(
+                IpcErrorCode::Internal,
+                format!("Resolve Catalog settings directory: {error}"),
+            )
+        })?
+        .join("catalog.json");
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut dialog = app
+            .dialog()
+            .file()
+            .set_parent(&window)
+            .set_title("Select Nautilus Catalog directory");
+        if current.is_dir() {
+            dialog = dialog.set_directory(current);
+        }
+        let Some(folder) = dialog.blocking_pick_folder() else {
+            return Ok(None);
+        };
+        let directory = folder.into_path().map_err(|error| {
+            IpcError::new(
+                IpcErrorCode::InvalidArgument,
+                format!("Select a local Catalog directory: {error}"),
+            )
+        })?;
+        state.select_catalog(&directory, &settings_file).map(Some)
+    })
+    .await
+    .map_err(|error| {
+        IpcError::new(
+            IpcErrorCode::Internal,
+            format!("Catalog selection worker failed: {error}"),
+        )
+    })?
 }
 
 #[tauri::command]

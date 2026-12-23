@@ -1,5 +1,6 @@
 mod app;
 mod catalog;
+mod catalog_settings;
 mod checkpoint;
 mod commands;
 mod compare;
@@ -22,12 +23,21 @@ fn open_devtools(window: tauri::WebviewWindow) {
     window.open_devtools();
 }
 
+use tauri::Manager;
+
 fn main() {
     tauri::Builder::default()
-        .manage(app::AppState::with_configured_catalog())
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            let settings_file = app.path().app_config_dir()?.join("catalog.json");
+            app.manage(app::AppState::with_configured_catalog(&settings_file));
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             open_devtools,
             commands::list_catalog_datasets,
+            commands::get_catalog_directory,
+            commands::choose_catalog_directory,
             commands::load_origin,
             commands::get_current_origin,
             commands::create_test_dataset,

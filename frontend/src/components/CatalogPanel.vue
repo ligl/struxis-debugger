@@ -39,6 +39,8 @@ const props = defineProps<{
   refreshing: boolean;
   loading: boolean;
   mutationBusy: boolean;
+  catalogDirectory?: string;
+  catalogSelectionDisabled?: boolean;
   discoveryError: string;
   origin: OriginDatasetDto | null;
   loadStatus: "idle" | "loading" | "loaded" | "failed";
@@ -48,9 +50,23 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   refresh: [];
+  chooseDirectory: [];
   selectDataset: [id: string];
   load: [];
 }>();
+
+const chooseDirectoryOption = "__choose_catalog_directory__";
+
+function handleDatasetChange(event: Event): void {
+  const select = event.target as HTMLSelectElement;
+  if (select.value === chooseDirectoryOption) {
+    // A canceled or rejected dialog must not leave the action selected.
+    select.value = props.selectedId;
+    emit("chooseDirectory");
+  } else {
+    emit("selectDataset", select.value);
+  }
+}
 </script>
 
 <template>
@@ -60,8 +76,9 @@ const emit = defineEmits<{
       <select
         data-testid="catalog-dataset-select"
         :value="selectedId"
-        :disabled="loading || mutationBusy || datasets.length === 0"
-        @change="emit('selectDataset', ($event.target as HTMLSelectElement).value)"
+        :disabled="loading || refreshing || mutationBusy"
+        :title="catalogDirectory"
+        @change="handleDatasetChange"
       >
         <option v-if="datasets.length === 0" value="">NO STREAMS</option>
         <optgroup v-for="group in instrumentGroups" :key="group.key" :label="group.label">
@@ -73,6 +90,7 @@ const emit = defineEmits<{
             {{ dataset.barType ?? dataset.id }}{{ dataset.timeframe ? " · " + dataset.timeframe : "" }}{{ dataset.available ? "" : " · UNAVAILABLE" }}
           </option>
         </optgroup>
+        <option :value="chooseDirectoryOption" :disabled="catalogSelectionDisabled">Choose Catalog directory…</option>
       </select>
     </label>
 
@@ -110,6 +128,7 @@ const emit = defineEmits<{
     >
       <summary data-testid="catalog-origin-details-toggle" aria-label="Catalog and Origin status" title="Catalog and Origin status">i</summary>
       <div class="catalog-source-popover">
+        <p v-if="catalogDirectory" class="catalog-source-empty catalog-directory" data-testid="catalog-directory">{{ catalogDirectory }}</p>
         <p v-if="discoveryError" class="error-message" role="alert">{{ discoveryError }}</p>
         <p v-else-if="datasets.length === 0 && !refreshing" class="catalog-source-empty">
           No Bar streams were discovered in the configured Catalog.
@@ -242,6 +261,10 @@ const emit = defineEmits<{
   border: 1px solid #30383f;
   background: #191e23;
   box-shadow: 0 10px 28px rgb(0 0 0 / 38%);
+}
+
+.catalog-directory {
+  overflow-wrap: anywhere;
 }
 
 .catalog-source-empty {

@@ -26,6 +26,7 @@ toml = "=1.2.3"
 
 [dependencies]
 tauri = { version = "2.12.7", features = ["devtools"] }
+tauri-plugin-dialog = "=2.8.0"
 capitus-struxis = { path = "../capitus/crates/struxis" }
 capitus-strategy = { path = "../capitus/crates/strategy" }
 nautilus-persistence = { version = "0.71.0", git = "https://github.com/nautechsystems/nautilus_trader.git", rev = "930aa1a20ced4b7498718ba423657df951c94fa3", default-features = false }

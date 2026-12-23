@@ -16,6 +16,7 @@ import type { RunCommand } from "./run-command-eligibility";
 import { hasCompletedRunResult, isRunCommandEligible } from "./run-command-eligibility";
 import { useSnapshots } from "./composables/useSnapshots";
 import { useCompareWorkspace } from "./composables/useCompareWorkspace";
+import { describeIpcError } from "./origin-bridge";
 import { useOriginLoad } from "./composables/useOriginLoad";
 import { useTestDataset } from "./composables/useTestDataset";
 import { useRunControl } from "./composables/useRunControl";
@@ -41,6 +42,10 @@ const {
   discoveryError,
   origin,
   refreshing,
+  catalogDirectory,
+  choosingCatalog,
+  refreshCatalogDirectory,
+  selectCatalogDirectory,
   selectedDataset,
   refreshDatasets,
   refreshCurrentOrigin,
@@ -77,8 +82,9 @@ const {
 const observationBusy = ref(false);
 const runBusy = computed(() => runCommandBusy.value || observationBusy.value);
 
+const catalogRevision = ref(0);
 const originLoadPreparing = ref(false);
-const originLoading = computed(() => loading.value || originLoadPreparing.value);
+const originLoading = computed(() => loading.value || originLoadPreparing.value || choosingCatalog.value);
 const displayedOriginLoadStatus = computed(
   () => originLoadPreparing.value ? "loading" : loadStatus.value,
 );
@@ -720,6 +726,30 @@ async function handleRefreshCatalog(): Promise<void> {
   if (discoveryError.value) notifyError("Catalog refresh failed", discoveryError.value);
 }
 
+async function handleChooseCatalogDirectory(): Promise<void> {
+  if (!canLoadOrigin.value || runState.value || refreshing.value) return;
+  try {
+    await selectCatalogDirectory(async () => {
+      catalogRevision.value += 1;
+      originHandoffDuringStartup = true;
+      clearInspectorSelection();
+      resetForOrigin();
+      prepareForOrigin(null);
+      replayInspector.value = null;
+      replayInspectorError.value = "";
+      selectedReplayChartObject.value = null;
+      selectedReplaySnapshotObject.value = null;
+      selectedCompareDifference.value = null;
+      compareResult.value = null;
+      compareError.value = "";
+      targetSbarId.value = null;
+      await refreshCurrentTestDataset();
+    });
+  } catch (error) {
+    notifyError("Catalog selection failed", describeIpcError(error));
+  }
+}
+
 async function handleLoadOrigin(): Promise<void> {
   if (!canLoadOrigin.value) return;
   originLoadPreparing.value = true;
@@ -814,7 +844,7 @@ async function startLoad(): Promise<void> {
 
 onMounted(async () => {
   // Run state is part of startup hydration; Replay no longer relies on manual Refresh.
-  await Promise.all([refreshDatasets(), refreshCurrentOrigin(), refreshSnapshots(), refreshRunState()]);
+  await Promise.all([refreshDatasets(), refreshCatalogDirectory(), refreshCurrentOrigin(), refreshSnapshots(), refreshRunState()]);
   // If a user Load completed during startup, its handoff already refreshed the
   // Test Dataset. Do not issue a later startup read that could overwrite a mutation.
   if (!originHandoffDuringStartup) {
@@ -891,6 +921,8 @@ onMounted(async () => {
               :refreshing="refreshing"
               :loading="originLoading"
               :mutation-busy="!canLoadOrigin"
+              :catalog-directory="catalogDirectory"
+              :catalog-selection-disabled="runState !== null"
               :discovery-error="discoveryError"
               :origin="origin"
               :load-status="displayedOriginLoadStatus"
@@ -914,6 +946,7 @@ onMounted(async () => {
               :selection-pending="rangeSelectionPendingStart !== null"
               :selection-editable="canMutateTest && !testLoading"
               @refresh-catalog="handleRefreshCatalog"
+              @choose-catalog-directory="handleChooseCatalogDirectory"
               @select-dataset="selectedId = $event"
               @load-origin="handleLoadOrigin"
               @create-test-dataset="createSelectedTestDataset"
@@ -926,7 +959,7 @@ onMounted(async () => {
               @cancel-range-selection="cancelOriginRangeSelection"
             />
             <ReplayWorkspace
-              :key="origin?.originDatasetId ?? 'no-origin'"
+              :key="catalogRevision + ':' + (origin?.originDatasetId ?? 'no-origin')"
               :active="workspaceMode === 'replay'"
               :origin="origin"
               :test-dataset="testDataset"

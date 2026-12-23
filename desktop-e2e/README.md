@@ -12,7 +12,7 @@ This harness tests the real Tauri application and WebKitGTK WebView. It is separ
   sudo apt-get install webkit2gtk-driver
   ```
 
-- A test Catalog configured with `CAPITUS_STRUXIS_DEBUGGER_CATALOG_DIR`, or at the standalone project's `test_data/catalog`.
+- A test Catalog configured with `CAPITUS_STRUXIS_DEBUGGER_CATALOG_DIR`, or at the standalone project's `test_data/catalog`. The Linux native harness uses a temporary configuration directory, so a saved personal Catalog selection cannot override the test Catalog.
 
 The harness uses WebdriverIO with `@wdio/tauri-service` and the external driver provider. It does not add a testing plugin to the production Tauri app. The service may install `tauri-driver` through Cargo on the first run.
 

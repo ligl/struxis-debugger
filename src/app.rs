@@ -1,7 +1,7 @@
 //! Application services and session-owned Origin state for Struxis Debugger.
 
 use std::{
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
@@ -17,6 +17,7 @@ use serde::Serialize;
 
 use crate::{
     catalog::{OriginLoad, load_origin as load_origin_candidate},
+    catalog_settings::{restored_directory, save_directory},
     checkpoint::{ReplayInspectorProjection, ReplayStepResult, StructureCheckpoint},
     compare::{
         CompareRejectCategory, CompareRejection, SnapshotCompareResult, compare_snapshot_paths,
@@ -45,7 +46,6 @@ pub(crate) struct AppState {
 }
 
 struct AppStateInner {
-    catalog_path: PathBuf,
     snapshot_root: PathBuf,
     datasets: Mutex<AppDatasets>,
     replay_manager: Mutex<ReplayManager>,
@@ -53,6 +53,7 @@ struct AppStateInner {
 }
 
 struct AppDatasets {
+    catalog_path: PathBuf,
     current_origin: Option<OriginRecord>,
     current_test: Option<TestRecord>,
 }
@@ -66,6 +67,14 @@ struct OriginRecord {
 #[derive(Clone)]
 struct TestRecord {
     dataset: TestDataset,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct CatalogSelection {
+    pub(crate) directory: String,
+    pub(crate) datasets: Vec<CatalogDatasetEntry>,
+    pub(crate) changed: bool,
 }
 
 impl AppState {
@@ -83,8 +92,8 @@ impl AppState {
         Self {
             inner: Arc::new(AppStateInner {
                 snapshot_root,
-                catalog_path,
                 datasets: Mutex::new(AppDatasets {
+                    catalog_path,
                     current_origin: None,
                     current_test: None,
                 }),
@@ -95,12 +104,108 @@ impl AppState {
     }
 
     #[must_use]
-    pub(crate) fn with_configured_catalog() -> Self {
-        Self::new(configured_catalog_root())
+    pub(crate) fn with_configured_catalog(settings_file: &Path) -> Self {
+        let fallback = configured_catalog_root();
+        let directory =
+            restored_directory(settings_file, fallback.clone()).unwrap_or_else(|error| {
+                eprintln!("Unable to restore Catalog settings: {error:#}");
+                fallback
+            });
+        Self::new(directory)
+    }
+
+    pub(crate) fn catalog_path(&self) -> Result<PathBuf, IpcError> {
+        self.inner
+            .datasets
+            .lock()
+            .map(|datasets| datasets.catalog_path.clone())
+            .map_err(|_| {
+                IpcError::new(
+                    IpcErrorCode::Internal,
+                    "Application dataset state lock is poisoned",
+                )
+            })
+    }
+
+    pub(crate) fn select_catalog(
+        &self,
+        directory: &Path,
+        settings_file: &Path,
+    ) -> Result<CatalogSelection, IpcError> {
+        let _permit = self.acquire_mutation_permit()?;
+        self.ensure_no_owned_run()?;
+        let directory = directory.canonicalize().map_err(|error| {
+            IpcError::new(
+                IpcErrorCode::InvalidArgument,
+                format!("Cannot open Catalog directory: {error}"),
+            )
+        })?;
+        if directory.to_str().is_none() {
+            return Err(IpcError::new(
+                IpcErrorCode::InvalidArgument,
+                "Catalog directory is not valid UTF-8",
+            ));
+        }
+        let entries = discover_catalog_datasets(&directory).map_err(|error| {
+            IpcError::new(
+                IpcErrorCode::InvalidArgument,
+                format!("Catalog discovery failed: {error}"),
+            )
+        })?;
+        if !entries.iter().any(|entry| entry.available) {
+            return Err(IpcError::new(
+                IpcErrorCode::InvalidArgument,
+                "The selected Catalog contains no Bar streams with matching Instrument metadata",
+            ));
+        }
+        let mut manager = self
+            .inner
+            .replay_manager
+            .try_lock()
+            .map_err(|_| IpcError::new(IpcErrorCode::Conflict, "A Replay command is active"))?;
+        // Reject even a retained Run result: the UI must explicitly reset it,
+        // rather than leaving a stale Replay pointing at the former Catalog.
+        if manager
+            .state()
+            .map_err(|error| IpcError::new(IpcErrorCode::Conflict, error))?
+            .is_some()
+        {
+            return Err(IpcError::new(
+                IpcErrorCode::Conflict,
+                "Reset Replay before changing the Catalog",
+            ));
+        }
+        let mut datasets = self.inner.datasets.lock().map_err(|_| {
+            IpcError::new(
+                IpcErrorCode::Internal,
+                "Application dataset state lock is poisoned",
+            )
+        })?;
+        let changed = datasets
+            .catalog_path
+            .canonicalize()
+            .unwrap_or_else(|_| datasets.catalog_path.clone())
+            != directory;
+        save_directory(settings_file, &directory).map_err(|error| {
+            IpcError::new(
+                IpcErrorCode::Internal,
+                format!("Could not save Catalog directory: {error:#}"),
+            )
+        })?;
+        datasets.catalog_path = directory.clone();
+        if changed {
+            datasets.current_origin = None;
+            datasets.current_test = None;
+        }
+        Ok(CatalogSelection {
+            directory: directory.display().to_string(),
+            datasets: entries,
+            changed,
+        })
     }
 
     pub(crate) fn discover_datasets(&self) -> Result<Vec<CatalogDatasetEntry>, IpcError> {
-        discover_catalog_datasets(&self.inner.catalog_path).map_err(|error| {
+        discover_catalog_datasets(&self.catalog_path()?).map_err(|error| {
             IpcError::new(
                 IpcErrorCode::Internal,
                 format!("Catalog discovery failed: {error}"),
@@ -112,7 +217,8 @@ impl AppState {
         let _permit = self.acquire_mutation_permit()?;
         self.ensure_no_owned_run()?;
 
-        let entries = discover_catalog_datasets(&self.inner.catalog_path).map_err(|error| {
+        let catalog_path = self.catalog_path()?;
+        let entries = discover_catalog_datasets(&catalog_path).map_err(|error| {
             IpcError::new(
                 IpcErrorCode::Internal,
                 format!("Catalog discovery failed before Load: {error}"),
@@ -143,19 +249,18 @@ impl AppState {
             )
         })?;
 
-        let candidate =
-            load_origin_candidate(&self.inner.catalog_path, bar_type).map_err(|error| {
-                IpcError::new(
-                    IpcErrorCode::Internal,
-                    format!("Origin Load failed: {error}"),
-                )
-            })?;
+        let candidate = load_origin_candidate(&catalog_path, bar_type).map_err(|error| {
+            IpcError::new(
+                IpcErrorCode::Internal,
+                format!("Origin Load failed: {error}"),
+            )
+        })?;
 
         // Build all frontend metadata before entering the single publication
         // critical section. A failed candidate leaves the previous Origin intact.
         let record = OriginRecord {
             dataset: candidate,
-            catalog_path: self.inner.catalog_path.clone(),
+            catalog_path,
         };
         self.publish_origin(record)
     }
@@ -291,10 +396,10 @@ impl AppState {
         let path = self.reference_path(snapshot_id)?;
         let (manifest, checkpoint) = read_snapshot_reference(&path).map_err(reference_error)?;
         let (bar_type, predicate) = reference_bar_query(&manifest)?;
-        let catalog_uri =
-            self.inner.catalog_path.to_str().ok_or_else(|| {
-                reference_error("Reference Catalog path is not valid UTF-8".into())
-            })?;
+        let catalog_path = self.catalog_path()?;
+        let catalog_uri = catalog_path
+            .to_str()
+            .ok_or_else(|| reference_error("Reference Catalog path is not valid UTF-8".into()))?;
         let mut catalog = ParquetDataCatalog::from_uri(catalog_uri, None, None, None, None)
             .map_err(|error| reference_error(format!("Open Reference Catalog: {error}")))?;
         // Range arguments filter ts_init. Use ts_event explicitly so delayed-init
@@ -441,7 +546,7 @@ impl AppState {
             )
         })?;
         let instrument_filter = input.state_key.instrument_id.to_string();
-        let catalog = ParquetDataCatalog::new(&self.inner.catalog_path, None, None, None, None);
+        let catalog = ParquetDataCatalog::new(&self.catalog_path()?, None, None, None, None);
         let instruments = catalog
             .query_instruments(Some(std::slice::from_ref(&instrument_filter)))
             .map_err(|error| {
@@ -607,12 +712,6 @@ impl AppState {
             IpcError::new(IpcErrorCode::Conflict, message)
         })?;
         operation(&mut manager).map_err(|error| IpcError::new(IpcErrorCode::InvalidState, error))
-    }
-
-    #[cfg(test)]
-    #[must_use]
-    pub(crate) fn catalog_path(&self) -> &std::path::Path {
-        &self.inner.catalog_path
     }
 }
 
@@ -1049,11 +1148,62 @@ mod tests {
         let app = AppState::new(catalog_path);
         let record = OriginRecord {
             dataset: fixture_origin(),
-            catalog_path: app.catalog_path().to_path_buf(),
+            catalog_path: app.catalog_path().unwrap(),
         };
         app.publish_origin(record)
             .expect("fixture Origin should publish");
         app
+    }
+
+    #[test]
+    fn catalog_selection_persists_and_invalidates_only_after_success() {
+        use nautilus_model::instruments::{InstrumentAny, stubs::audusd_sim};
+
+        let root = std::env::temp_dir().join(format!("catalog-selection-{}", Uuid::new_v4()));
+        let first = root.join("first");
+        let second = root.join("second");
+        let settings = root.join("config/catalog.json");
+        for path in [&first, &second] {
+            std::fs::create_dir_all(path).unwrap();
+            let catalog = super::ParquetDataCatalog::new(path, None, None, None, None);
+            catalog
+                .write_instruments(vec![InstrumentAny::CurrencyPair(audusd_sim())])
+                .unwrap();
+            catalog
+                .write_to_parquet(&[fixture_bar(100, "10.00")], None, None, None)
+                .unwrap();
+        }
+
+        let app = app_with_origin(first.clone());
+        app.create_test_dataset("100", "200").unwrap();
+        let same = app.select_catalog(&first, &settings).unwrap();
+        assert!(!same.changed);
+        assert!(app.current_origin().unwrap().is_some());
+        assert!(app.current_test_dataset().unwrap().is_some());
+        assert!(
+            app.select_catalog(&root.join("missing"), &settings)
+                .is_err()
+        );
+        let empty = root.join("empty");
+        std::fs::create_dir_all(&empty).unwrap();
+        assert!(app.select_catalog(&empty, &settings).is_err());
+        // A failed persistence operation must also keep the old state.
+        assert!(app.select_catalog(&second, &root).is_err());
+        assert_eq!(app.catalog_path().unwrap(), first.canonicalize().unwrap());
+        assert!(app.current_origin().unwrap().is_some());
+        assert!(app.current_test_dataset().unwrap().is_some());
+
+        let changed = app.select_catalog(&second, &settings).unwrap();
+        assert!(changed.changed);
+        assert!(changed.datasets.iter().any(|entry| entry.available));
+        assert!(app.current_origin().unwrap().is_none());
+        assert!(app.current_test_dataset().unwrap().is_none());
+        let restored = AppState::with_configured_catalog(&settings);
+        assert_eq!(
+            restored.catalog_path().unwrap(),
+            second.canonicalize().unwrap()
+        );
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
@@ -1145,7 +1295,7 @@ mod tests {
 
         let replacement = OriginRecord {
             dataset: fixture_origin(),
-            catalog_path: app.catalog_path().to_path_buf(),
+            catalog_path: app.catalog_path().unwrap(),
         };
         app.publish_origin(replacement)
             .expect("successful Origin publication should succeed");

@@ -12,10 +12,18 @@ export function createKeyZoneObservation(request: CreateObservationDto): Promise
 export function cancelKeyZoneObservation(request: CancelObservationDto): Promise<ObservationCommandResultDto> {
   return invoke("cancel_keyzone_observation", { request });
 }
-import type { CatalogDatasetEntry, OriginDatasetDto, ReplayInspectorDto, ReplayStepResultDto, RunStateDto, SnapshotArtifactDto, SnapshotCompareResultDto, SnapshotReferenceDto, TestDatasetDto } from "./origin-types";
+import type { CatalogDatasetEntry, CatalogSelection, OriginDatasetDto, ReplayInspectorDto, ReplayStepResultDto, RunStateDto, SnapshotArtifactDto, SnapshotCompareResultDto, SnapshotReferenceDto, TestDatasetDto } from "./origin-types";
 
 export function listCatalogDatasets(): Promise<CatalogDatasetEntry[]> {
   return invoke<CatalogDatasetEntry[]>("list_catalog_datasets");
+}
+
+export function getCatalogDirectory(): Promise<string> {
+  return invoke<string>("get_catalog_directory");
+}
+
+export function chooseCatalogDirectory(): Promise<CatalogSelection | null> {
+  return invoke<CatalogSelection | null>("choose_catalog_directory");
 }
 
 export function loadOrigin(datasetId: string): Promise<OriginDatasetDto> {

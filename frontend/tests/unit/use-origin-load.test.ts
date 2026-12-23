@@ -75,3 +75,33 @@ describe("useOriginLoad Catalog refresh", () => {
   });
 
 });
+describe("Catalog directory selection", () => {
+  it("restores the saved path and replaces the Origin only on successful change", async () => {
+    invokeMock.mockReset();
+    const state = useOriginLoad();
+    invokeMock.mockResolvedValueOnce("/old").mockResolvedValueOnce([dataset("old")]).mockResolvedValueOnce(origin("old"));
+    await state.refreshCatalogDirectory();
+    await state.refreshDatasets();
+    await state.refreshCurrentOrigin();
+    const onChanged = vi.fn(async () => {});
+
+    invokeMock.mockResolvedValueOnce(null);
+    await state.selectCatalogDirectory(onChanged);
+    expect(state.origin.value?.originDatasetId).toBe("old");
+    expect(state.catalogDirectory.value).toBe("/old");
+
+    invokeMock.mockRejectedValueOnce(new Error("not a Catalog"));
+    await expect(state.selectCatalogDirectory(onChanged)).rejects.toThrow("not a Catalog");
+    expect(state.origin.value?.originDatasetId).toBe("old");
+    expect(onChanged).not.toHaveBeenCalled();
+
+    invokeMock.mockResolvedValueOnce({ directory: "/new", datasets: [dataset("new")], changed: true });
+    await state.selectCatalogDirectory(onChanged);
+    expect(state.catalogDirectory.value).toBe("/new");
+    expect(state.selectedId.value).toBe("new");
+    expect(state.origin.value).toBeNull();
+    expect(state.loadStatus.value).toBe("idle");
+    expect(state.choosingCatalog.value).toBe(false);
+    expect(onChanged).toHaveBeenCalledOnce();
+  });
+});
