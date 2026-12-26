@@ -157,7 +157,7 @@ bun run test:e2e:desktop
 - `bun run test:e2e` runs the browser end-to-end suite and may require Playwright browser installation.
 - `bun run test:e2e:desktop` uses the separate desktop E2E harness; additional local desktop test prerequisites may apply.
 
-These are available commands, **not a claim that all tests currently pass**.
+These are available commands, **not a claim that all tests currently pass**. See [validation records](docs/validation.md) for executed results and environment limitations.
 
 ## Using the debugger
 
