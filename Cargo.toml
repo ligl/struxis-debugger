@@ -29,12 +29,12 @@ tauri = { version = "2.12.7", features = ["devtools"] }
 tauri-plugin-dialog = "=2.8.0"
 capitus-struxis = { path = "../capitus/crates/struxis" }
 capitus-strategy = { path = "../capitus/crates/strategy" }
-nautilus-persistence = { version = "0.71.0", git = "https://github.com/nautechsystems/nautilus_trader.git", rev = "930aa1a20ced4b7498718ba423657df951c94fa3", default-features = false }
-nautilus-model = { version = "0.71.0", git = "https://github.com/nautechsystems/nautilus_trader.git", rev = "930aa1a20ced4b7498718ba423657df951c94fa3", default-features = false }
-nautilus-backtest = { version = "0.71.0", git = "https://github.com/nautechsystems/nautilus_trader.git", rev = "930aa1a20ced4b7498718ba423657df951c94fa3", default-features = false }
-nautilus-common = { version = "0.71.0", git = "https://github.com/nautechsystems/nautilus_trader.git", rev = "930aa1a20ced4b7498718ba423657df951c94fa3", default-features = false }
-nautilus-execution = { version = "0.71.0", git = "https://github.com/nautechsystems/nautilus_trader.git", rev = "930aa1a20ced4b7498718ba423657df951c94fa3", default-features = false }
-nautilus-trading = { version = "0.71.0", git = "https://github.com/nautechsystems/nautilus_trader.git", rev = "930aa1a20ced4b7498718ba423657df951c94fa3", default-features = false }
+nautilus-persistence = { version = "0.71.0", git = "https://github.com/nautechsystems/nautilus_trader.git", rev = "a9acb69496241fb96051cbfdc0b40ffe04cdb16c", default-features = false }
+nautilus-model = { version = "0.71.0", git = "https://github.com/nautechsystems/nautilus_trader.git", rev = "a9acb69496241fb96051cbfdc0b40ffe04cdb16c", default-features = false }
+nautilus-backtest = { version = "0.71.0", git = "https://github.com/nautechsystems/nautilus_trader.git", rev = "a9acb69496241fb96051cbfdc0b40ffe04cdb16c", default-features = false }
+nautilus-common = { version = "0.71.0", git = "https://github.com/nautechsystems/nautilus_trader.git", rev = "a9acb69496241fb96051cbfdc0b40ffe04cdb16c", default-features = false }
+nautilus-execution = { version = "0.71.0", git = "https://github.com/nautechsystems/nautilus_trader.git", rev = "a9acb69496241fb96051cbfdc0b40ffe04cdb16c", default-features = false }
+nautilus-trading = { version = "0.71.0", git = "https://github.com/nautechsystems/nautilus_trader.git", rev = "a9acb69496241fb96051cbfdc0b40ffe04cdb16c", default-features = false }
 
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
@@ -47,7 +47,7 @@ log = "0.4.35"
 
 [dev-dependencies]
 toml = "=1.2.3"
-nautilus-model = { version = "0.71.0", git = "https://github.com/nautechsystems/nautilus_trader.git", rev = "930aa1a20ced4b7498718ba423657df951c94fa3", default-features = false, features = ["test-support"] }
+nautilus-model = { version = "0.71.0", git = "https://github.com/nautechsystems/nautilus_trader.git", rev = "a9acb69496241fb96051cbfdc0b40ffe04cdb16c", default-features = false, features = ["test-support"] }
 
 [lints]
 workspace = true
